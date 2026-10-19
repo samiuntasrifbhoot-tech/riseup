@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-main: #0a0f1d;
+    --card-surface: #111a33;
+    --card-border: rgba(56, 189, 248, 0.14);
+    --accent-cyan: #00f2fe;
+    --accent-coral: #ff4757;
+  }
+
+  .light {
+    --bg-main: #f1f5f9;
+    --card-surface: #ffffff;
+    --card-border: rgba(148, 163, 184, 0.25);
+    --accent-cyan: #0284c7;
+    --accent-coral: #e11d48;
+  }
+
+  body {
+    background-color: var(--bg-main);
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.3);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.6);
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 15px rgba(0, 242, 254, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 30px rgba(0, 242, 254, 0.65), 0 0 50px rgba(255, 71, 87, 0.3);
+  }
+}
+
+@keyframes alarmShake {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  20% { transform: translateX(-4px) rotate(-2deg); }
+  40% { transform: translateX(4px) rotate(2deg); }
+  60% { transform: translateX(-3px) rotate(-1deg); }
+  80% { transform: translateX(3px) rotate(1deg); }
+}
+
+.animate-pulse-glow {
+  animation: pulseGlow 2s infinite ease-in-out;
+}
+
+.animate-alarm-shake {
+  animation: alarmShake 0.4s infinite ease-in-out;
+}

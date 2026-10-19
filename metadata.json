@@ -1,0 +1,11 @@
+{
+  "name": "RiseUp — Smart Alarm",
+  "description": "Premium, lightweight smart alarm and sleep routine app with wake-up challenges (Math, Memory, Shake, QR scan, Typing), offline soundscapes, sleep goals, and real wake consistency analytics.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
