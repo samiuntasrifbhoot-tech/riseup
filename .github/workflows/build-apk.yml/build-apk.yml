@@ -20,11 +20,11 @@ jobs:
         with:
           node-version: 18
 
-      - name: Install Dependencies
+      - name: Install Node Dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Build Web App
-        run: npm run build || echo "Build script skipped"
+      - name: Build Web Code
+        run: npm run build || true
 
       - name: Setup Java JDK
         uses: actions/setup-java@v4
@@ -32,20 +32,17 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Prepare Capacitor and Gradle
+      - name: Setup Capacitor and Generate Android Folder
         run: |
           npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
+          npx cap init RiseUp com.riseup.app --web-dir dist || true
           npx cap add android || true
           npx cap sync android
 
-      - name: Build Android APK
+      - name: Build APK via Gradle
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew clean
           ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK Artifact
