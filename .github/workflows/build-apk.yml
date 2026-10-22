@@ -27,6 +27,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm'
 
       - name: 3. Install Node.js Dependencies
         run: |
@@ -53,16 +54,29 @@ jobs:
 
       - name: 8. Accept Android SDK Licenses
         run: |
-          yes | sdkmanager --licenses || true
+          set +o pipefail
+          if command -v sdkmanager >/dev/null 2>&1; then
+            yes | sdkmanager --licenses || true
+          elif [ -f "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          fi
+          set -o pipefail
 
       - name: 9. Build Debug APK via Gradle
         working-directory: android
         run: |
-          gradle wrapper --gradle-version 8.5
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          if [ ! -f "gradlew" ]; then
+            gradle wrapper --gradle-version 8.5 --distribution-type bin
+          fi
+          chmod +x gradlew || true
+          ./gradlew assembleDebug --no-daemon --stacktrace || gradle assembleDebug --no-daemon --stacktrace
 
-      - name: 10. Upload Debug APK Artifact
+      - name: 10. Verify APK Artifact
+        run: |
+          echo "Listing generated APKs:"
+          ls -la android/app/build/outputs/apk/debug/
+
+      - name: 11. Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: riseup-smart-alarm-debug-apk

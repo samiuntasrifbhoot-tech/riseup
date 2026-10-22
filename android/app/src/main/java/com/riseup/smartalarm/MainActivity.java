@@ -62,9 +62,10 @@ public class MainActivity extends BridgeActivity {
             final String activeId = alarmId;
             // Notify the webview bridge that an alarm has fired
             getBridge().getWebView().postDelayed(() -> {
-                JSObject data = new JSObject();
-                data.put("alarmId", activeId);
-                notifyListeners("riseup_native_alarm_fired", data);
+                try {
+                    String script = "window.dispatchEvent(new CustomEvent('riseup_native_alarm_fired', { detail: { alarmId: '" + activeId + "' } }));";
+                    getBridge().getWebView().evaluateJavascript(script, null);
+                } catch (Exception ignored) {}
             }, 500);
         }
     }
