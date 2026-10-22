@@ -224,6 +224,8 @@ export const Screen6_ActiveAlarm: React.FC<Props> = ({
                 <span className="text-xs font-bold text-white capitalize">
                   {alarm.missions && alarm.missions.length > 1
                     ? `${alarm.missions.length}টি ধারাবাহিক চ্যালেঞ্জ`
+                    : alarm.mission?.type === 'pulse'
+                    ? 'Heart Rate & Blood Pressure (হার্ট রেট ও রক্তচাপ)'
                     : alarm.mission?.type === 'squat'
                     ? 'Heart Cardio & Squats (হার্ট ও স্কোয়াট)'
                     : alarm.mission?.type === 'steps'

@@ -284,31 +284,6 @@ export const Screen1_Dashboard: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Bedside Mode (নাইটস্ট্যান্ড মোড) for 100% reliable overnight alarm */}
-        {onToggleNightstand && (
-          <button
-            onClick={onToggleNightstand}
-            className="w-full p-3.5 rounded-2xl bg-gradient-to-r from-indigo-950/70 via-[#101b38] to-cyan-950/70 border border-indigo-500/30 flex items-center justify-between text-left shadow-md hover:border-cyan-400/40 active:scale-[0.99] transition group"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center shrink-0">
-                <Moon className="w-5 h-5 fill-indigo-400/20" />
-              </div>
-              <div>
-                <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                  Bedside Nightstand Mode (নাইটস্ট্যান্ড ক্লক)
-                  <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                    100% RELIABLE
-                  </span>
-                </div>
-                <p className="text-[10px] text-slate-300 mt-0.5">
-                  Keeps display dimmed & active overnight so Android never pauses your alarm
-                </p>
-              </div>
-            </div>
-            <span className="text-xs text-cyan-400 font-bold shrink-0 group-hover:translate-x-0.5 transition">&gt;</span>
-          </button>
-        )}
 
         {/* Add New Alarm Button */}
         <button

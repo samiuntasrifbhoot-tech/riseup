@@ -14,7 +14,8 @@ export type MissionType =
   | 'steps'
   | 'squat'
   | 'object'
-  | 'voice';
+  | 'voice'
+  | 'pulse';
 
 export type MissionDifficulty = 'easy' | 'medium' | 'hard';
 
@@ -34,7 +35,9 @@ export interface MissionConfig {
   // 3. Physical movement counters
   stepsTarget?: number; // e.g. 20 steps
   squatTarget?: number; // e.g. 10 squats
-  // 4. AI Voice Wake-Up Alertness Verification (সকালের মৌখিক প্রশ্ন ও বুদ্ধিমত্তা যাচাই)
+  // 4. Optical PPG Heart Rate & Capillary Blood Flow Sensor (ক্যামেরা লেন্সের ওপর আঙুল রাখা)
+  pulseDurationSeconds?: number; // e.g. 15
+  // 5. AI Voice Wake-Up Alertness Verification (সকালের মৌখিক প্রশ্ন ও বুদ্ধিমত্তা যাচাই)
   voiceQuestionType?: 'general' | 'math_logic' | 'morning_routine';
   voiceLanguage?: 'bn' | 'en';
 }

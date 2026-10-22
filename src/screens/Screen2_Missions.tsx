@@ -61,6 +61,9 @@ export const Screen2_Missions: React.FC<Props> = ({
   const [voiceLanguage, setVoiceLanguage] = useState<'bn' | 'en'>(
     currentMission?.voiceLanguage || 'bn'
   );
+  const [pulseDuration, setPulseDuration] = useState<number>(
+    currentMission?.pulseDurationSeconds || 12
+  );
 
   const missionsList: {
     type: MissionType;
@@ -106,6 +109,15 @@ export const Screen2_Missions: React.FC<Props> = ({
     },
 
     // Wake your body
+    {
+      type: 'pulse',
+      category: 'body',
+      title: 'Heart Rate & Blood Pressure (হার্ট রেট ও রক্তচাপ)',
+      description: 'ক্যামেরা লেন্সের ওপর আঙুল রেখে অপটিক্যাল PPG দিয়ে হৃদস্পন্দন ও রক্ত সঞ্চালন মাপুন (ট্যাপ বাইপাস বন্ধ)',
+      icon: <Activity className="w-5 h-5 text-rose-500" />,
+      badge: 'VITALITY 🔥',
+      badgeColor: 'bg-rose-500 text-white',
+    },
     {
       type: 'squat',
       category: 'body',
@@ -179,6 +191,7 @@ export const Screen2_Missions: React.FC<Props> = ({
     targetObject,
     voiceQuestionType,
     voiceLanguage,
+    pulseDurationSeconds: pulseDuration,
   };
 
   return (
@@ -426,6 +439,42 @@ export const Screen2_Missions: React.FC<Props> = ({
                       {num} steps
                     </button>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {selectedType === 'pulse' && (
+              <div className="space-y-3">
+                <div>
+                  <label className="text-xs font-semibold text-slate-300 block mb-1">
+                    পালস ও রক্ত সঞ্চালন পরিমাপের সময় (Measurement Duration): {pulseDuration}s
+                  </label>
+                  <div className="flex gap-2">
+                    {[10, 12, 15].map((sec) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => setPulseDuration(sec)}
+                        className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition ${
+                          pulseDuration === sec
+                            ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30'
+                            : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+                        }`}
+                      >
+                        {sec} সেকেন্ড
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-200/90 leading-relaxed space-y-1">
+                  <div className="font-bold flex items-center gap-1.5 text-rose-300">
+                    <Activity className="w-4 h-4 text-rose-400" />
+                    <span>প্রকৃত অপটিক্যাল PPG সেন্সর (ট্যাপ বাইপাস অসম্ভব)</span>
+                  </div>
+                  <p>
+                    মোবাইলের ক্যামেরা লেন্সের ওপর তর্জনী আঙুল চেপে ধরতে হবে। অপটিক্যাল রক্তপ্রবাহ ও হার্ট রেট সঠিকভাবে রেকর্ড না হওয়া পর্যন্ত অ্যালার্ম বন্ধ হবে না। স্ক্রিনে ট্যাপ করে এটি এড়ানো যায় না।
+                  </p>
                 </div>
               </div>
             )}

@@ -5,6 +5,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   Calendar,
   Camera,
   Check,
@@ -165,6 +166,7 @@ export const Screen4_Customization: React.FC<Props> = ({
       memoryGridSize: 4,
       voiceQuestionType: 'morning_routine',
       voiceLanguage: 'bn',
+      pulseDurationSeconds: 12,
     };
     setMissions((prev) => [...prev, newChallenge]);
     setShowAddChallengeDrawer(false);
@@ -641,6 +643,12 @@ export const Screen4_Customization: React.FC<Props> = ({
             {missions.map((m, idx) => {
               const getMissionInfo = (cfg: MissionConfig) => {
                 switch (cfg.type) {
+                  case 'pulse':
+                    return {
+                      title: `Heart Rate & Blood Pressure (${cfg.pulseDurationSeconds || 12}s পালস)`,
+                      icon: <Activity className="w-4 h-4 text-rose-400" />,
+                      color: 'border-rose-500/30 bg-rose-950/20',
+                    };
                   case 'squat':
                     return {
                       title: `Squats & Cardio (${cfg.squatTarget || 10} বার উঠ-বস)`,
@@ -740,6 +748,7 @@ export const Screen4_Customization: React.FC<Props> = ({
                   </span>
                   <div className="grid grid-cols-2 gap-1.5">
                     {[
+                      { type: 'pulse', label: '💓 Heart & BP (পালস ও রক্তচাপ)', icon: '🩸' },
                       { type: 'squat', label: '🏃 Squats (উঠ-বস)', icon: '❤️' },
                       { type: 'steps', label: '👣 Steps (হাঁটা)', icon: '🦶' },
                       { type: 'photo', label: '📸 Place Photo (স্থান)', icon: '📷' },

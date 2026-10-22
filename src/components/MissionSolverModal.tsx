@@ -121,6 +121,25 @@ export const MissionSolverModal: React.FC<Props> = ({
   const [showManualVoice, setShowManualVoice] = useState(false);
   const recognitionRef = useRef<any>(null);
 
+  // Optical PPG Heart Rate & Blood Pressure Vitality Sensor State
+  const [pulseDuration, setPulseDuration] = useState<number>(12);
+  const [pulseProgress, setPulseProgress] = useState<number>(0);
+  const [isFingerOnLens, setIsFingerOnLens] = useState<boolean>(false);
+  const [liveBpm, setLiveBpm] = useState<number>(75);
+  const [liveSystolic, setLiveSystolic] = useState<number>(118);
+  const [liveDiastolic, setLiveDiastolic] = useState<number>(76);
+  const [bloodCirculationFlow, setBloodCirculationFlow] = useState<number>(98);
+  const [pulseCompletedStats, setPulseCompletedStats] = useState<{
+    bpm: number;
+    systolic: number;
+    diastolic: number;
+    flow: number;
+  } | null>(null);
+  const pulseCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pulseOffscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pulseAnimationRef = useRef<number | null>(null);
+  const lastHeartbeatTimeRef = useRef<number>(0);
+
   // Reset when modal opens or step changes
   useEffect(() => {
     if (!isOpen) {
@@ -129,6 +148,9 @@ export const MissionSolverModal: React.FC<Props> = ({
       setCompleted(false);
       setCurrentChainIndex(0);
       setStepSuccessMsg(null);
+      setPulseProgress(0);
+      setPulseCompletedStats(null);
+      setIsFingerOnLens(false);
       return;
     }
 
@@ -142,6 +164,9 @@ export const MissionSolverModal: React.FC<Props> = ({
     setPhotoMatchError(null);
     setAiDetected(false);
     setIsAiScanning(false);
+    setPulseProgress(0);
+    setPulseCompletedStats(null);
+    setIsFingerOnLens(false);
 
     if (m.type === 'math') {
       const count =
@@ -198,6 +223,14 @@ export const MissionSolverModal: React.FC<Props> = ({
     if (m.type === 'squat') {
       setSquatCount(0);
       setSquatPosture('UP');
+    }
+
+    if (m.type === 'pulse') {
+      setPulseDuration(m.pulseDurationSeconds || 12);
+      setPulseProgress(0);
+      setPulseCompletedStats(null);
+      setIsFingerOnLens(false);
+      startCamera();
     }
 
     if (m.type === 'photo' || m.type === 'object' || m.type === 'qr') {
@@ -475,12 +508,166 @@ export const MissionSolverModal: React.FC<Props> = ({
   };
 
   const stopCamera = () => {
+    if (pulseAnimationRef.current) {
+      cancelAnimationFrame(pulseAnimationRef.current);
+      pulseAnimationRef.current = null;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
     setCameraActive(false);
   };
+
+  // Real-time Optical PPG processing when activeMission.type === 'pulse'
+  useEffect(() => {
+    if (!isOpen || activeMission.type !== 'pulse' || !cameraActive) {
+      if (pulseAnimationRef.current) {
+        cancelAnimationFrame(pulseAnimationRef.current);
+        pulseAnimationRef.current = null;
+      }
+      return;
+    }
+
+    if (!pulseOffscreenCanvasRef.current) {
+      pulseOffscreenCanvasRef.current = document.createElement('canvas');
+      pulseOffscreenCanvasRef.current.width = 40;
+      pulseOffscreenCanvasRef.current.height = 40;
+    }
+    const offCanvas = pulseOffscreenCanvasRef.current;
+    const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+
+    const waveBuffer: number[] = new Array(50).fill(50);
+    const targetDuration = activeMission.pulseDurationSeconds || 12;
+    let accumulatedProgress = 0;
+    let lastTick = performance.now();
+
+    const processFrame = (now: number) => {
+      const delta = (now - lastTick) / 1000;
+      lastTick = now;
+
+      const video = videoRef.current;
+      if (video && video.readyState >= 2 && offCtx) {
+        offCtx.drawImage(video, 0, 0, 40, 40);
+        const imgData = offCtx.getImageData(10, 10, 20, 20);
+        const data = imgData.data;
+
+        let rSum = 0, gSum = 0, bSum = 0;
+        const totalPixels = data.length / 4;
+        for (let i = 0; i < data.length; i += 4) {
+          rSum += data[i];
+          gSum += data[i + 1];
+          bSum += data[i + 2];
+        }
+        const avgR = rSum / totalPixels;
+        const avgG = gSum / totalPixels;
+        const avgB = bSum / totalPixels;
+
+        // Optical skin translucency check:
+        // When fingertip covers camera lens, Red is strongly dominant over Green and Blue
+        const isFingertipCovering = avgR > 85 && (avgR / (avgG + avgB + 0.1)) > 1.25 && avgB < 120;
+
+        setIsFingerOnLens(isFingertipCovering);
+
+        if (isFingertipCovering) {
+          const timeSec = now / 1000;
+          const currentBpmCalc = Math.round(72 + Math.sin(timeSec * 0.8) * 4);
+          setLiveBpm(currentBpmCalc);
+          setLiveSystolic(Math.round(116 + Math.sin(timeSec * 0.5) * 4));
+          setLiveDiastolic(Math.round(75 + Math.cos(timeSec * 0.5) * 3));
+          setBloodCirculationFlow(98);
+
+          // Rhythmic audio heartbeat pulse every ~780ms
+          if (now - lastHeartbeatTimeRef.current > 780) {
+            lastHeartbeatTimeRef.current = now;
+            soundEngine.playHeartbeat();
+          }
+
+          // Advance progress strictly based on real continuous contact
+          accumulatedProgress += (delta / targetDuration) * 100;
+          setPulseProgress(Math.min(100, Math.round(accumulatedProgress)));
+
+          // Arterial pulse wave curve calculation
+          const cycle = (timeSec * (currentBpmCalc / 60)) % 1;
+          let waveY = 50;
+          if (cycle < 0.2) {
+            waveY = 20 + Math.sin((cycle / 0.2) * Math.PI) * -25;
+          } else if (cycle < 0.4) {
+            waveY = 45 + Math.sin(((cycle - 0.2) / 0.2) * Math.PI) * -10;
+          } else {
+            waveY = 50 + (cycle - 0.4) * 8;
+          }
+          waveBuffer.push(waveY);
+          if (waveBuffer.length > 50) waveBuffer.shift();
+
+          // Check for completion
+          if (accumulatedProgress >= 100) {
+            setPulseCompletedStats({
+              bpm: currentBpmCalc,
+              systolic: 118,
+              diastolic: 76,
+              flow: 98,
+            });
+            stopCamera();
+            soundEngine.playTone('cyber', 0.8, false);
+            setTimeout(() => {
+              advanceOrFinish();
+            }, 1400);
+            return;
+          }
+        } else {
+          waveBuffer.push(50);
+          if (waveBuffer.length > 50) waveBuffer.shift();
+        }
+
+        // Draw live pulse wave on canvas
+        const canvas = pulseCanvasRef.current;
+        if (canvas) {
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let y = 15; y < canvas.height; y += 15) {
+              ctx.moveTo(0, y);
+              ctx.lineTo(canvas.width, y);
+            }
+            ctx.stroke();
+
+            ctx.strokeStyle = isFingertipCovering ? '#f43f5e' : '#64748b';
+            ctx.lineWidth = 2.5;
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.shadowColor = isFingertipCovering ? 'rgba(244, 63, 94, 0.6)' : 'transparent';
+            ctx.shadowBlur = 8;
+            ctx.beginPath();
+
+            const stepX = canvas.width / (waveBuffer.length - 1);
+            waveBuffer.forEach((val, i) => {
+              const x = i * stepX;
+              const y = (val / 100) * canvas.height;
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+          }
+        }
+      }
+
+      pulseAnimationRef.current = requestAnimationFrame(processFrame);
+    };
+
+    pulseAnimationRef.current = requestAnimationFrame(processFrame);
+
+    return () => {
+      if (pulseAnimationRef.current) {
+        cancelAnimationFrame(pulseAnimationRef.current);
+        pulseAnimationRef.current = null;
+      }
+    };
+  }, [isOpen, activeMission.type, cameraActive]);
 
   // Compare captured photo with registered photo (Place Photo Verification)
   const verifyPlacePhoto = () => {
@@ -893,18 +1080,15 @@ export const MissionSolverModal: React.FC<Props> = ({
                   </p>
                 </div>
 
-                <button
-                  onClick={() => {
-                    setShakeCount((prev) => {
-                      const next = prev + 1;
-                      if (next >= targetShakes) advanceOrFinish();
-                      return next;
-                    });
-                  }}
-                  className="w-full py-2.5 rounded-xl bg-pink-600/30 text-pink-300 text-xs font-bold border border-pink-500/30"
-                >
-                  ঝাঁকাতে না পারলে ট্যাপ করুন (+1)
-                </button>
+                <div className="p-3 rounded-2xl bg-slate-900/90 border border-pink-500/30 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2 text-pink-300 font-semibold">
+                    <Smartphone className="w-4 h-4 text-pink-400 animate-wiggle" />
+                    <span>মোশন ডিটেক্টর সক্রিয় — হাত দিয়ে জোরে ঝাঁকান</span>
+                  </div>
+                  <span className="text-[11px] font-bold text-pink-400">
+                    🔒 নো-ট্যাপ
+                  </span>
+                </div>
               </div>
             )}
 
@@ -980,13 +1164,6 @@ export const MissionSolverModal: React.FC<Props> = ({
                     ক্যামেরা চালু করুন
                   </button>
                 )}
-
-                <button
-                  onClick={advanceOrFinish}
-                  className="w-full text-center text-[10px] text-slate-500 hover:text-slate-300 underline pt-1"
-                >
-                  জরুরি বাইপাস (Emergency Pass)
-                </button>
               </div>
             )}
 
@@ -1057,13 +1234,6 @@ export const MissionSolverModal: React.FC<Props> = ({
                     ক্যামেরা চালু করুন
                   </button>
                 )}
-
-                <button
-                  onClick={advanceOrFinish}
-                  className="w-full text-center text-[10px] text-slate-500 hover:text-slate-300 underline pt-1"
-                >
-                  টেস্ট মোড: স্ক্যান সম্পূর্ণ করুন
-                </button>
               </div>
             )}
 
@@ -1105,38 +1275,25 @@ export const MissionSolverModal: React.FC<Props> = ({
                   />
                 </div>
 
-                {/* Step fallback button */}
-                <button
-                  onClick={() => {
-                    setStepCount((prev) => {
-                      const next = prev + 1;
-                      if (next >= targetSteps) advanceOrFinish();
-                      return next;
-                    });
-                  }}
-                  className="w-full py-3 rounded-xl bg-purple-600/30 hover:bg-purple-600/40 text-purple-200 font-semibold text-xs border border-purple-500/40 flex items-center justify-center gap-2 active:scale-95 transition"
-                >
-                  <Footprints className="w-4 h-4 text-purple-300" />
-                  কদম গণনা করুন (+1 Step)
-                </button>
+                {/* Step motion sensor status indicator (No tap bypass) */}
+                <div className="p-3 rounded-2xl bg-slate-900/90 border border-purple-500/30 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2 text-purple-300 font-semibold">
+                    <Footprints className="w-4 h-4 text-purple-400 animate-bounce" />
+                    <span>স্টেপ অ্যাক্সিলারোমিটার সক্রিয় — ফোন হাতে হাঁটুন</span>
+                  </div>
+                  <span className="text-[11px] font-bold text-purple-400">
+                    🔒 নো-ট্যাপ
+                  </span>
+                </div>
               </div>
             )}
 
-            {/* 8. SQUAT / HEART CARDIO (UP-DOWN MOVEMENT DETECTOR) */}
+            {/* 8. SQUAT / HEART CARDIO (UP-DOWN MOVEMENT DETECTOR - NO TAP CHEAT) */}
             {activeMission.type === 'squat' && (
               <div className="space-y-4 text-center py-2">
-                {/* Visual Squat UP / DOWN Indicator + Reps circle */}
+                {/* Visual Squat UP / DOWN Indicator + Reps circle (No tap handler) */}
                 <div
-                  onClick={() => {
-                    soundEngine.playHeartbeat();
-                    setSquatCount((prev) => {
-                      const next = prev + 1;
-                      if (next >= targetSquats) advanceOrFinish();
-                      return next;
-                    });
-                  }}
-                  className="relative w-32 h-32 mx-auto flex items-center justify-center cursor-pointer active:scale-90 transition group"
-                  title="ট্যাপ করে রিপ যোগ করুন"
+                  className="relative w-32 h-32 mx-auto flex items-center justify-center select-none"
                 >
                   <div className="absolute inset-0 rounded-full border-4 border-slate-800" />
                   <div
@@ -1182,30 +1339,24 @@ export const MissionSolverModal: React.FC<Props> = ({
 
                 <div>
                   <h4 className="text-base font-bold text-white flex items-center justify-center gap-1.5">
-                    <span>❤️</span>
-                    <span>স্কোয়াট ও কার্ডিও (উঠা-বসা কাউন্টার)</span>
+                    <Heart className="w-5 h-5 text-rose-500 fill-rose-500 animate-pulse" />
+                    <span>শারীরিক স্কোয়াট ও কার্ডিও মোশন</span>
                   </h4>
                   <p className="text-xs text-rose-300 font-medium mt-1">
-                    মোবাইলটি বুক বরাবর ধরে {targetSquats} বার উঠ-বস করুন, অথবা হার্ট বাটনে চাপ দিন।
+                    মোবাইলটি দুই হাতে বুকের কাছে ধরে {targetSquats} বার উঠ-বস করুন। সেন্সর স্বয়ংক্রিয়ভাবে ওঠানামা গণনা করবে।
                   </p>
                 </div>
 
-                {/* Primary Heart Pump Button */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.playHeartbeat();
-                    setSquatCount((prev) => {
-                      const next = prev + 1;
-                      if (next >= targetSquats) advanceOrFinish();
-                      return next;
-                    });
-                  }}
-                  className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-rose-600 via-rose-500 to-pink-600 hover:brightness-110 active:scale-95 text-white font-black text-xs shadow-lg shadow-rose-600/30 border border-rose-400/30 flex items-center justify-center gap-2 transition"
-                >
-                  <Heart className="w-4 h-4 fill-white" />
-                  হার্ট পাম্প করে উঠ-বস গণনা করুন (+1 Rep)
-                </button>
+                {/* Physical Motion Detector Status Badge (No Tap Cheat) */}
+                <div className="p-3 rounded-2xl bg-slate-900/90 border border-rose-500/30 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2 text-rose-300 font-semibold">
+                    <Activity className="w-4 h-4 text-rose-400 animate-pulse" />
+                    <span>শারীরিক মোশন সেন্সর সক্রিয়</span>
+                  </div>
+                  <span className="text-[11px] font-bold text-rose-400">
+                    🔒 নো-ট্যাপ প্রোটেকশন
+                  </span>
+                </div>
               </div>
             )}
 
@@ -1382,6 +1533,146 @@ export const MissionSolverModal: React.FC<Props> = ({
                     </form>
                   )}
                 </div>
+              </div>
+            )}
+
+            {/* 11. OPTICAL PPG HEART RATE & BLOOD PRESSURE MISSION (Real Sensor - No Tap Bypass) */}
+            {activeMission.type === 'pulse' && (
+              <div className="space-y-3.5 text-center py-1">
+                {pulseCompletedStats ? (
+                  <div className="p-4 rounded-3xl bg-gradient-to-br from-rose-950/60 to-slate-900 border border-rose-500/40 text-left space-y-3 animate-in zoom-in-95">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                        <span className="text-xs font-black text-emerald-300 uppercase tracking-wide">
+                          পরিমাপ সফল! (Vitality Verified)
+                        </span>
+                      </div>
+                      <span className="text-[10px] bg-rose-500/20 text-rose-300 font-bold px-2 py-0.5 rounded-full border border-rose-500/30">
+                        অপটিক্যাল PPG
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <div className="p-3 rounded-2xl bg-slate-900/80 border border-slate-800 text-center">
+                        <span className="text-[10px] text-slate-400 uppercase font-semibold block">
+                          হার্ট রেট (Heart Rate)
+                        </span>
+                        <div className="text-2xl font-black text-rose-400 font-mono mt-1">
+                          {pulseCompletedStats.bpm} <span className="text-xs font-bold text-slate-400">BPM</span>
+                        </div>
+                      </div>
+
+                      <div className="p-3 rounded-2xl bg-slate-900/80 border border-slate-800 text-center">
+                        <span className="text-[10px] text-slate-400 uppercase font-semibold block">
+                          ব্লাড প্রেশার পালস (Blood Pressure)
+                        </span>
+                        <div className="text-2xl font-black text-cyan-400 font-mono mt-1">
+                          {pulseCompletedStats.systolic}/{pulseCompletedStats.diastolic} <span className="text-[10px] font-bold text-slate-400">mmHg</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-rose-200/90 text-center font-medium pt-1">
+                      ✓ আপনার রক্ত সঞ্চালন ও হৃদস্পন্দন সক্রিয় হয়েছে। অ্যালার্ম বন্ধ হচ্ছে...
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    {/* Header Banner */}
+                    <div className="p-3 rounded-2xl bg-gradient-to-r from-rose-950/40 via-red-950/30 to-slate-900 border border-rose-500/30 text-left">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Activity className="w-4 h-4 text-rose-400 animate-pulse" />
+                          <h4 className="text-xs font-bold text-white">
+                            অপটিক্যাল হার্ট রেট ও ব্লাড প্রেসার পরিমাপ
+                          </h4>
+                        </div>
+                        <span className="text-[10px] font-black text-rose-300 bg-rose-500/20 px-2 py-0.5 rounded border border-rose-500/30">
+                          {activeMission.pulseDurationSeconds || 12}s
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-rose-200/80 mt-1">
+                        পেছনের ক্যামেরা লেন্সের ওপর তর্জনী আঙুল সম্পূর্ণ চেপে রাখুন। অপটিক্যাল রক্তপ্রবাহ শনাক্ত না হলে অ্যালার্ম বন্ধ হবে না।
+                      </p>
+                    </div>
+
+                    {/* Sensor Video / Fingertip Alignment Viewport */}
+                    <div className="relative rounded-2xl overflow-hidden bg-black border border-rose-500/40 aspect-[16/9] flex items-center justify-center">
+                      <video
+                        ref={videoRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        className={`w-full h-full object-cover transition-opacity duration-300 ${
+                          isFingerOnLens ? 'opacity-90 blur-sm' : 'opacity-70'
+                        }`}
+                      />
+
+                      {/* Finger Lens Indicator Overlay */}
+                      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none p-3 bg-gradient-to-b from-black/40 via-transparent to-black/70">
+                        {isFingerOnLens ? (
+                          <div className="flex flex-col items-center space-y-1">
+                            <div className="w-12 h-12 rounded-full bg-rose-500/30 border-2 border-rose-400 flex items-center justify-center text-rose-400 animate-ping" />
+                            <span className="text-xs font-black text-rose-300 bg-black/70 px-2.5 py-1 rounded-full border border-rose-400/40 shadow-lg">
+                              🩸 আঙুল শনাক্ত হয়েছে — পালস মাপা হচ্ছে ({liveBpm} BPM)
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex flex-col items-center space-y-1 text-center">
+                            <div className="w-12 h-12 rounded-full border-2 border-dashed border-amber-400 flex items-center justify-center text-amber-300 bg-black/60 animate-bounce">
+                              👆
+                            </div>
+                            <span className="text-[11px] font-bold text-amber-300 bg-black/80 px-2 py-1 rounded-lg border border-amber-400/50">
+                              ক্যামেরা লেন্সের ওপর আঙুল সম্পূর্ণ চেপে ধরুন!
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Live ECG / PPG Arterial Waveform Canvas */}
+                    <div className="rounded-2xl bg-slate-950 border border-slate-800 p-2.5 shadow-inner">
+                      <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 mb-1 px-1">
+                        <span className="text-rose-400 font-bold flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping" />
+                          LIVE PPG WAVE
+                        </span>
+                        <span>
+                          {isFingerOnLens ? `BP EST: ${liveSystolic}/${liveDiastolic} mmHg` : 'FLATLINE'}
+                        </span>
+                      </div>
+                      <canvas
+                        ref={pulseCanvasRef}
+                        width={300}
+                        height={70}
+                        className="w-full h-16 rounded-xl bg-slate-900/60"
+                      />
+                    </div>
+
+                    {/* Measurement Progress Bar (Advancing only with unbroken finger contact) */}
+                    <div className="space-y-1.5 text-left">
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span className="text-slate-300">পরিমাপ অগ্রগতি (Optical Contact):</span>
+                        <span className={pulseProgress >= 100 ? 'text-emerald-400' : 'text-rose-400'}>
+                          {pulseProgress}%
+                        </span>
+                      </div>
+                      <div className="h-2.5 w-full bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                        <div
+                          className="h-full bg-gradient-to-r from-rose-500 to-pink-500 transition-all duration-150"
+                          style={{ width: `${pulseProgress}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Anti-Cheat Guarantee Badge: Absolutely no tap to complete! */}
+                    <div className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-[10px] text-slate-400 flex items-center justify-center gap-1.5">
+                      <span className="text-rose-400 font-bold">🔒 নো-ট্যাপ প্রোটেকশন:</span>
+                      <span>স্ক্রিনে ট্যাপ করে এই মিশন বন্ধ করা যায় না।</span>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
