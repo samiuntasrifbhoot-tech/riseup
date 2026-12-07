@@ -9,6 +9,8 @@ class SoundEngine {
   private ambientGainNode: GainNode | null = null;
   private customAudioEl: HTMLAudioElement | null = null;
   private currentVolume = 0.8;
+  private fadeStartMs: number | null = null;
+  private fadeInEnabled = false;
 
   private silentAudioEl: HTMLAudioElement | null = null;
 
@@ -129,9 +131,13 @@ class SoundEngine {
     }
   }
 
-  // Play preview of tone or start continuous ringing
-  public playTone(soundId: string, volume = 0.8, loop = false) {
+  // Play preview of tone or start continuous ringing.
+  // fadeIn: start quiet and ramp to full volume over ~20s (matches the
+  // native service fade-in). The setting existed before but was ignored.
+  public playTone(soundId: string, volume = 0.8, loop = false, fadeIn = false) {
     this.currentVolume = Math.max(0.05, Math.min(1, volume));
+    this.fadeInEnabled = fadeIn;
+    this.fadeStartMs = fadeIn ? Date.now() : null;
 
     // Handle Custom uploaded sounds
     if (soundId.startsWith('custom_')) {
@@ -140,15 +146,33 @@ class SoundEngine {
       if (custom && custom.dataUrl) {
         this.stopAlarm();
         this.isPlayingAlarm = true;
+        this.fadeStartMs = fadeIn ? Date.now() : null;
         try {
           const audio = new Audio(custom.dataUrl);
-          audio.volume = this.currentVolume;
+          audio.volume = fadeIn ? this.currentVolume * 0.15 : this.currentVolume;
           audio.loop = loop;
           audio.play().catch((err) => {
             console.warn('Custom audio playback failed, falling back to radar tone', err);
             this.playSynthesizedToneLoop('radar', loop);
           });
           this.customAudioEl = audio;
+          // Fade-in for custom audio: raise volume gradually.
+          if (fadeIn && loop) {
+            const startVol = this.currentVolume * 0.15;
+            const targetVol = this.currentVolume;
+            const t0 = Date.now();
+            const step = () => {
+              if (!this.customAudioEl) return;
+              const elapsed = (Date.now() - t0) / 20000;
+              if (elapsed >= 1) {
+                this.customAudioEl.volume = targetVol;
+                return;
+              }
+              this.customAudioEl.volume = startVol + (targetVol - startVol) * elapsed;
+              window.setTimeout(step, 1000);
+            };
+            window.setTimeout(step, 1000);
+          }
           return;
         } catch (e) {
           console.warn('Failed to play custom sound, falling back', e);
@@ -160,6 +184,14 @@ class SoundEngine {
     this.playSynthesizedToneLoop(soundId, loop);
   }
 
+  /** Current effective volume, applying the fade-in ramp when enabled. */
+  private effectiveVolume(): number {
+    if (!this.fadeInEnabled || this.fadeStartMs === null) return this.currentVolume;
+    const elapsed = (Date.now() - this.fadeStartMs) / 20000;
+    if (elapsed >= 1) return this.currentVolume;
+    return this.currentVolume * (0.15 + 0.85 * elapsed);
+  }
+
   private playSynthesizedToneLoop(soundId: string, loop: boolean) {
     this.initContext();
     if (loop) {
@@ -169,13 +201,13 @@ class SoundEngine {
       // Repeat tone in interval
       const beat = () => {
         if (!this.isPlayingAlarm) return;
-        this.synthesizeTone(soundId, this.currentVolume);
+        this.synthesizeTone(soundId, this.effectiveVolume());
       };
 
       beat();
       this.alarmInterval = window.setInterval(beat, 1800);
     } else {
-      this.synthesizeTone(soundId, this.currentVolume);
+      this.synthesizeTone(soundId, this.effectiveVolume());
     }
   }
 
@@ -309,6 +341,8 @@ class SoundEngine {
   // Stop alarm playback
   public stopAlarm() {
     this.isPlayingAlarm = false;
+    this.fadeStartMs = null;
+    this.fadeInEnabled = false;
     if (this.alarmInterval !== null) {
       clearInterval(this.alarmInterval);
       this.alarmInterval = null;

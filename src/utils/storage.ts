@@ -11,86 +11,17 @@ const STATS_KEY = 'riseup_stats_v1';
 const SETTINGS_KEY = 'riseup_settings_v1';
 const CUSTOM_SOUNDS_KEY = 'riseup_custom_sounds_v1';
 
-const DEFAULT_ALARMS: Alarm[] = [
-  {
-    id: 'alarm_1',
-    time: '05:07',
-    label: 'Wake up early',
-    enabled: true,
-    repeatDays: [1, 2, 3, 4, 5, 6, 0], // Mon to Sun
-    color: '#00f2fe',
-    wallpaper: 'mountain',
-    soundId: 'radar',
-    volume: 85,
-    fadeIn: true,
-    vibration: true,
-    speakTime: true,
-    allowSnooze: true,
-    snoozeDuration: 5,
-    maxSnoozeCount: 3,
-    currentSnoozeCount: 0,
-    showTime: true,
-    showDate: true,
-    mission: {
-      type: 'memory',
-      difficulty: 'easy',
-      memoryGridSize: 4,
-    },
-    createdAt: Date.now() - 86400000 * 7,
-  },
-  {
-    id: 'alarm_2',
-    time: '06:30',
-    label: 'Morning Workout & Run',
-    enabled: true,
-    repeatDays: [1, 2, 3, 4, 5, 6, 0], // Mon-Sun (Every day)
-    color: '#ff4757',
-    wallpaper: 'dawn',
-    soundId: 'cyber',
-    volume: 90,
-    fadeIn: false,
-    vibration: true,
-    speakTime: false,
-    allowSnooze: false, // Demonstrate NO SNOOZE by default on workout
-    snoozeDuration: 5,
-    maxSnoozeCount: 0,
-    currentSnoozeCount: 0,
-    showTime: true,
-    showDate: true,
-    mission: {
-      type: 'math',
-      difficulty: 'medium',
-      mathProblemsCount: 3,
-    },
-    createdAt: Date.now() - 86400000 * 5,
-  },
-  {
-    id: 'alarm_3',
-    time: '07:45',
-    label: 'Daily Standup Call',
-    enabled: false,
-    repeatDays: [1, 2, 3, 4, 5, 6, 0],
-    color: '#a855f7',
-    wallpaper: 'nebula',
-    soundId: 'digital',
-    volume: 80,
-    fadeIn: true,
-    vibration: true,
-    speakTime: false,
-    allowSnooze: true,
-    snoozeDuration: 10,
-    maxSnoozeCount: 1,
-    currentSnoozeCount: 0,
-    showTime: true,
-    showDate: true,
-    mission: {
-      type: 'typing',
-      difficulty: 'easy',
-      typingPhrase: 'I am energized and ready to conquer the day',
-    },
-    createdAt: Date.now() - 86400000 * 3,
-  },
-];
+/**
+ * First-install defaults.
+ *
+ * NOTE: there are deliberately NO demo alarms and NO demo stats here.
+ * Previously the app shipped with 3 enabled demo alarms (05:07, 06:30,
+ * 07:45) and 20 fake wake-up records showing "85% success" — those demo
+ * alarms would REALLY ring on a fresh install, and the fake stats lied
+ * about the user's sleep. A fresh install now starts empty: the user
+ * creates their first alarm, and stats only ever show real wake-ups.
+ */
+const DEFAULT_ALARMS: Alarm[] = [];
 
 const DEFAULT_SLEEP: SleepSettings = {
   bedtime: '23:00',
@@ -108,29 +39,7 @@ const DEFAULT_SLEEP: SleepSettings = {
   ],
 };
 
-const DEFAULT_STATS: AlarmLogEvent[] = [
-  // 17 successful, 3 missed/snoozed (85% success rate matching the screenshot)
-  { id: 's1', alarmId: 'alarm_1', label: 'Wake up early', scheduledTime: '05:07', actualWakeTime: '05:08', date: '2026-10-05', status: 'successful', missionType: 'memory', timeToDismissSeconds: 32 },
-  { id: 's2', alarmId: 'alarm_1', label: 'Wake up early', scheduledTime: '05:07', actualWakeTime: '05:09', date: '2026-10-06', status: 'successful', missionType: 'memory', timeToDismissSeconds: 45 },
-  { id: 's3', alarmId: 'alarm_1', label: 'Wake up early', scheduledTime: '05:07', actualWakeTime: '05:22', date: '2026-10-07', status: 'snoozed', missionType: 'memory', timeToDismissSeconds: 120 },
-  { id: 's4', alarmId: 'alarm_1', label: 'Wake up early', scheduledTime: '05:07', actualWakeTime: '05:07', date: '2026-10-08', status: 'successful', missionType: 'memory', timeToDismissSeconds: 28 },
-  { id: 's5', alarmId: 'alarm_1', label: 'Wake up early', scheduledTime: '05:07', actualWakeTime: '05:08', date: '2026-10-09', status: 'successful', missionType: 'memory', timeToDismissSeconds: 35 },
-  { id: 's6', alarmId: 'alarm_1', label: 'Wake up early', scheduledTime: '05:07', actualWakeTime: '05:08', date: '2026-10-10', status: 'successful', missionType: 'memory', timeToDismissSeconds: 40 },
-  { id: 's7', alarmId: 'alarm_1', label: 'Wake up early', scheduledTime: '05:07', actualWakeTime: '05:10', date: '2026-10-11', status: 'successful', missionType: 'memory', timeToDismissSeconds: 52 },
-  { id: 's8', alarmId: 'alarm_2', label: 'Morning Workout', scheduledTime: '06:30', actualWakeTime: '06:31', date: '2026-10-05', status: 'successful', missionType: 'math', timeToDismissSeconds: 48 },
-  { id: 's9', alarmId: 'alarm_2', label: 'Morning Workout', scheduledTime: '06:30', actualWakeTime: '06:31', date: '2026-10-06', status: 'successful', missionType: 'math', timeToDismissSeconds: 42 },
-  { id: 's10', alarmId: 'alarm_2', label: 'Morning Workout', scheduledTime: '06:30', actualWakeTime: '06:45', date: '2026-10-07', status: 'snoozed', missionType: 'math', timeToDismissSeconds: 140 },
-  { id: 's11', alarmId: 'alarm_2', label: 'Morning Workout', scheduledTime: '06:30', actualWakeTime: '06:32', date: '2026-10-08', status: 'successful', missionType: 'math', timeToDismissSeconds: 39 },
-  { id: 's12', alarmId: 'alarm_2', label: 'Morning Workout', scheduledTime: '06:30', actualWakeTime: '06:31', date: '2026-10-09', status: 'successful', missionType: 'math', timeToDismissSeconds: 30 },
-  { id: 's13', alarmId: 'alarm_1', label: 'Wake up early', scheduledTime: '05:07', actualWakeTime: '05:08', date: '2026-09-28', status: 'successful', missionType: 'memory', timeToDismissSeconds: 33 },
-  { id: 's14', alarmId: 'alarm_1', label: 'Wake up early', scheduledTime: '05:07', actualWakeTime: '05:07', date: '2026-09-29', status: 'successful', missionType: 'memory', timeToDismissSeconds: 25 },
-  { id: 's15', alarmId: 'alarm_1', label: 'Wake up early', scheduledTime: '05:07', actualWakeTime: '05:08', date: '2026-09-30', status: 'successful', missionType: 'memory', timeToDismissSeconds: 36 },
-  { id: 's16', alarmId: 'alarm_1', label: 'Wake up early', scheduledTime: '05:07', actualWakeTime: '05:40', date: '2026-10-01', status: 'missed', missionType: 'memory', timeToDismissSeconds: 240 },
-  { id: 's17', alarmId: 'alarm_1', label: 'Wake up early', scheduledTime: '05:07', actualWakeTime: '05:09', date: '2026-10-02', status: 'successful', missionType: 'memory', timeToDismissSeconds: 44 },
-  { id: 's18', alarmId: 'alarm_1', label: 'Wake up early', scheduledTime: '05:07', actualWakeTime: '05:08', date: '2026-10-03', status: 'successful', missionType: 'memory', timeToDismissSeconds: 38 },
-  { id: 's19', alarmId: 'alarm_1', label: 'Wake up early', scheduledTime: '05:07', actualWakeTime: '05:08', date: '2026-10-04', status: 'successful', missionType: 'memory', timeToDismissSeconds: 31 },
-  { id: 's20', alarmId: 'alarm_1', label: 'Wake up early', scheduledTime: '05:07', actualWakeTime: '05:07', date: '2026-10-12', status: 'successful', missionType: 'memory', timeToDismissSeconds: 22 },
-];
+const DEFAULT_STATS: AlarmLogEvent[] = [];
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
@@ -142,6 +51,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   fadeDurationSeconds: 20,
   notificationsEnabled: false,
   batteryNoticeSeen: false,
+  phoneSetupSeen: false,
   enableAds: true,
   adSenseClientId: 'ca-pub-test',
   adsConsentGranted: true,
@@ -156,18 +66,12 @@ export const getStoredAlarms = (): Alarm[] => {
       return DEFAULT_ALARMS;
     }
     const parsed: Alarm[] = JSON.parse(raw);
-    return parsed.map((a) => {
-      let days = a.repeatDays;
-      // If repeatDays was missing or was default weekdays [1,2,3,4,5], upgrade to all 7 days so it rings today!
-      if (!days || (Array.isArray(days) && days.length === 5 && !days.includes(0))) {
-        days = [1, 2, 3, 4, 5, 6, 0];
-      }
-      return {
-        ...a,
-        repeatDays: days,
-        allowSnooze: a.allowSnooze !== false, // Default to true if not set
-      };
-    });
+    return parsed.map((a) => ({
+      ...a,
+      // Never silently rewrite the user's repeat days. (Previously a
+      // 5-day weekday alarm was force-upgraded to all 7 days on load.)
+      allowSnooze: a.allowSnooze !== false, // Default to true if not set
+    }));
   } catch {
     return DEFAULT_ALARMS;
   }

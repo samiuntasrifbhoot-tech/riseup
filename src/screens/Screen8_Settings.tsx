@@ -33,6 +33,7 @@ interface Props {
   onUpdateSettings: (settings: AppSettings) => void;
   onOpenSoundTab: () => void;
   onOpenInfoModal: () => void;
+  onOpenPhoneSetup: () => void;
   onResetData: () => void;
 }
 
@@ -41,6 +42,7 @@ export const Screen8_Settings: React.FC<Props> = ({
   onUpdateSettings,
   onOpenSoundTab,
   onOpenInfoModal,
+  onOpenPhoneSetup,
   onResetData,
 }) => {
   const [notificationStatus, setNotificationStatus] = useState<NotificationPermission>(
@@ -202,6 +204,30 @@ export const Screen8_Settings: React.FC<Props> = ({
 
         {/* Setting Items Group 2: Android Native & Security */}
         <div className="p-2 rounded-3xl bg-[#111a33] border border-slate-800 space-y-1">
+          {/* Phone Setup — battery / exact alarm / notifications checklist */}
+          <div
+            onClick={onOpenPhoneSetup}
+            className="p-3.5 rounded-2xl hover:bg-slate-800/60 flex items-center justify-between cursor-pointer transition"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center">
+                <Shield className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                  ফোন সেটআপ (অ্যালার্ম নিশ্চিত করুন)
+                  <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    জরুরি
+                  </span>
+                </h4>
+                <p className="text-[11px] text-slate-400">
+                  ব্যাটারি, সঠিক সময়, নোটিফিকেশন — একবারে যাচাই করুন
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-500" />
+          </div>
+
           {/* Android Native Status / Guide */}
           <div
             onClick={isNative ? openExactAlarmSettings : onOpenInfoModal}
@@ -288,7 +314,7 @@ export const Screen8_Settings: React.FC<Props> = ({
         </div>
 
         {/* Upgrade / Pro Perks Banner (Exact match with reference image) */}
-        <div className="relative overflow-hidden rounded-3xl p-5 border border-purple-500/30 bg-gradient-to-r from-[#201040] via-[#351254] to-[#1a0a38] shadow-lg shadow-purple-950/30">
+        <div className="dark-card relative overflow-hidden rounded-3xl p-5 border border-purple-500/30 bg-gradient-to-r from-[#201040] via-[#351254] to-[#1a0a38] shadow-lg shadow-purple-950/30">
           <div className="flex items-center gap-3 mb-1">
             <Crown className="w-5 h-5 text-amber-400 fill-amber-400/30" />
             <h4 className="font-bold text-sm text-white">Upgrade to Pro</h4>

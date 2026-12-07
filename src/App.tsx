@@ -32,6 +32,7 @@ import { Screen5_Sleep } from './screens/Screen5_Sleep';
 import { Screen6_ActiveAlarm } from './screens/Screen6_ActiveAlarm';
 import { Screen7_Stats } from './screens/Screen7_Stats';
 import { Screen8_Settings } from './screens/Screen8_Settings';
+import { Screen9_PhoneSetup } from './screens/Screen9_PhoneSetup';
 import { MissionSolverModal } from './components/MissionSolverModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AndroidLimitationModal } from './components/AndroidLimitationModal';
@@ -43,6 +44,8 @@ import {
   cancelAlarmOnNative,
   NativeAlarm,
   checkExactAlarmPermission,
+  checkPhoneSetup,
+  PhoneSetupStatus,
 } from './utils/nativeAlarmBridge';
 
 export default function App() {
@@ -73,6 +76,29 @@ export default function App() {
 
   // Set of triggered alarm keys to avoid duplicate rings while allowing new edits
   const triggeredAlarmsSetRef = useRef<Set<string>>(new Set());
+
+  // When the currently ringing alarm started (for real "time to dismiss")
+  const ringStartRef = useRef<number>(0);
+
+  // Whether the exact-alarm permission prompt was already shown this session
+  const exactAlarmPromptedRef = useRef(false);
+
+  // Phone Setup readiness (battery exemption / exact alarm / notifications).
+  // null = not checked yet or web/PWA (no native state to read).
+  const [phoneSetupStatus, setPhoneSetupStatus] = useState<PhoneSetupStatus | null>(null);
+
+  // Apply the saved theme on load (Settings only toggles the class live).
+  useEffect(() => {
+    document.documentElement.classList.toggle('light', settings.theme === 'light');
+  }, [settings.theme]);
+
+  // Check phone readiness once on native Android, so the dashboard can
+  // warn until battery / exact-alarm / notifications are ready.
+  useEffect(() => {
+    if (isNativeAndroid()) {
+      checkPhoneSetup().then(setPhoneSetupStatus).catch(() => {});
+    }
+  }, []);
 
   // Unlock audio pipeline on ANY user interaction anywhere on the screen
   useEffect(() => {
@@ -110,6 +136,13 @@ export default function App() {
           getStoredAlarms().find((a) => a.id === alarmId);
         if (target) {
           triggerAlarm(target);
+          // If one-time, disable after trigger (the native service also
+          // disables it in storage, so it never rings again tomorrow).
+          if (target.repeatDays.length === 0) {
+            setAlarms((prev) =>
+              prev.map((a) => (a.id === target.id ? { ...a, enabled: false } : a))
+            );
+          }
         }
       }
     };
@@ -120,9 +153,14 @@ export default function App() {
     };
   }, [alarms]);
 
-  // Main alarm clock ticker with missed-window catchup, Web Worker background ticks & visibility wake-up
+  // Main alarm clock ticker with missed-window catchup, Web Worker background ticks & visibility wake-up.
+  // NOTE (native Android): the ticker does NOT trigger alarms itself — the
+  // native AlarmManager + foreground service is the single trigger source.
+  // Letting the JS ticker also ring would play the tone twice at once.
+  // The ticker below only runs on web/PWA, where there is no native service.
   useEffect(() => {
     const checkAlarms = () => {
+      if (isNativeAndroid()) return;
       const now = new Date();
       const currentH = now.getHours();
       const currentM = now.getMinutes();
@@ -204,15 +242,23 @@ export default function App() {
     };
   }, [alarms, ringingAlarm, snoozeTarget]);
 
-  // Trigger ringing alarm
-  const triggerAlarm = (alarm: Alarm) => {
+  // Trigger ringing alarm.
+  // On native Android the foreground service already plays the chosen tone,
+  // so the Web Audio tone is NOT played here (it would ring twice, mixed
+  // with the service audio). `testRing` is true only for the manual
+  // "test ring" button, where no service is involved.
+  const triggerAlarm = (alarm: Alarm, testRing = false) => {
     soundEngine.unlockAudio();
     soundEngine.startKeepAlive();
-    soundEngine.playTone(alarm.soundId, (alarm.volume || 85) / 100, true);
+    ringStartRef.current = Date.now();
+    if (!isNativeAndroid() || testRing) {
+      soundEngine.playTone(alarm.soundId, (alarm.volume || 85) / 100, true, alarm.fadeIn !== false);
+    }
     setRingingAlarm(alarm);
 
-    // Browser Notification & Vibration
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    // Browser Notification & Vibration (web/PWA only — native uses the
+    // foreground service notification instead).
+    if (!isNativeAndroid() && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       try {
         new Notification(`⏰ ${alarm.label || 'RiseUp Alarm'}`, {
           body: `Time to wake up! Complete your mission to dismiss.`,
@@ -291,6 +337,37 @@ export default function App() {
     });
     setEditingAlarm(undefined);
     setActiveTab('alarm');
+
+    // First alarm saved: if the phone is not ready to ring (battery
+    // optimization on, exact alarm off, notifications off), open the
+    // Phone Setup checklist once so the user fixes it now — otherwise
+    // the alarm can silently never ring on phones like the Symphony Z60.
+    // The checklist already covers the exact-alarm permission, so the
+    // old modal below is skipped when the checklist opens.
+    if (isNativeAndroid() && !settings.phoneSetupSeen) {
+      const nextSettings = { ...settings, phoneSetupSeen: true };
+      setSettings(nextSettings);
+      saveSettings(nextSettings);
+      checkPhoneSetup().then((s) => {
+        setPhoneSetupStatus(s);
+        if (s && !s.allReady) {
+          setActiveTab('phonesetup');
+        } else if (!exactAlarmPromptedRef.current) {
+          exactAlarmPromptedRef.current = true;
+          checkExactAlarmPermission().then((allowed) => {
+            if (!allowed) setShowAndroidModal(true);
+          });
+        }
+      });
+    } else if (isNativeAndroid() && !exactAlarmPromptedRef.current) {
+      // On native Android, an alarm saved without the exact-alarm permission
+      // silently never rings exactly. Prompt once per session so the user can
+      // grant it (the modal explains the steps in Bengali).
+      exactAlarmPromptedRef.current = true;
+      checkExactAlarmPermission().then((allowed) => {
+        if (!allowed) setShowAndroidModal(true);
+      });
+    }
   };
 
   // Delete alarm
@@ -318,7 +395,11 @@ export default function App() {
         date: dateStr,
         status: 'successful',
         missionType: ringingAlarm.mission.type,
-        timeToDismissSeconds: 35,
+        // Real seconds from ring start to dismiss (was hardcoded 35).
+        timeToDismissSeconds: Math.max(
+          1,
+          Math.round((Date.now() - (ringStartRef.current || Date.now())) / 1000)
+        ),
       });
 
       setStats(getStoredStats());
@@ -339,18 +420,19 @@ export default function App() {
       const snoozeMinutes = ringingAlarm.snoozeDuration || 5;
       const targetTimeMs = Date.now() + snoozeMinutes * 60 * 1000;
 
-      // Reschedule snoozed alarm
-      setSnoozeTarget({
-        alarm: {
-          ...ringingAlarm,
-          currentSnoozeCount: (ringingAlarm.currentSnoozeCount || 0) + 1,
-        },
-        triggerAt: targetTimeMs,
-      });
-
-      // Snooze native service if on Android
       if (isNativeAndroid()) {
+        // Native service re-schedules the snooze with the SAME tone/volume/
+        // mission. Do NOT also set a JS snoozeTarget — that would ring twice.
         NativeAlarm.snoozeCurrentAlarm({ minutes: snoozeMinutes }).catch(() => {});
+      } else {
+        // Web/PWA only: JS-side snooze timer.
+        setSnoozeTarget({
+          alarm: {
+            ...ringingAlarm,
+            currentSnoozeCount: (ringingAlarm.currentSnoozeCount || 0) + 1,
+          },
+          triggerAt: targetTimeMs,
+        });
       }
 
       logAlarmEvent({
@@ -366,23 +448,6 @@ export default function App() {
       setStats(getStoredStats());
     }
     setRingingAlarm(null);
-  };
-
-  // Simulate logging a wake event for testing stats
-  const handleSimulateAlarmLog = () => {
-    const now = new Date();
-    const dateStr = now.toISOString().split('T')[0];
-    logAlarmEvent({
-      alarmId: 'alarm_test',
-      label: 'Morning Test Wakeup',
-      scheduledTime: '06:00',
-      actualWakeTime: '06:01',
-      date: dateStr,
-      status: 'successful',
-      missionType: 'math',
-      timeToDismissSeconds: 28,
-    });
-    setStats(getStoredStats());
   };
 
   // Reset all application data
@@ -418,11 +483,14 @@ export default function App() {
         {activeTab === 'alarm' && (
           <Screen1_Dashboard
             alarms={alarms}
+            stats={stats}
+            phoneSetupReady={phoneSetupStatus ? phoneSetupStatus.allReady : null}
             onToggleAlarm={handleToggleAlarm}
             onOpenAlarmEditor={handleOpenAlarmEditor}
             onNavigateTab={(tab) => setActiveTab(tab)}
-            onTriggerAlarmNow={(alarm) => triggerAlarm(alarm)}
+            onTriggerAlarmNow={(alarm) => triggerAlarm(alarm, true)}
             onOpenInfoModal={() => setShowAndroidModal(true)}
+            onOpenPhoneSetup={() => setActiveTab('phonesetup')}
             onToggleNightstand={() => setShowNightstand(true)}
           />
         )}
@@ -513,7 +581,6 @@ export default function App() {
         {activeTab === 'stats' && (
           <Screen7_Stats
             stats={stats}
-            onSimulateAlarmLog={handleSimulateAlarmLog}
             onClearStats={() => {
               localStorage.removeItem('riseup_stats_v1');
               setStats([]);
@@ -531,7 +598,22 @@ export default function App() {
             }}
             onOpenSoundTab={() => setActiveTab('sound')}
             onOpenInfoModal={() => setShowAndroidModal(true)}
+            onOpenPhoneSetup={() => setActiveTab('phonesetup')}
             onResetData={handleResetData}
+          />
+        )}
+
+        {/* Screen 9: Phone Setup — battery / exact alarm / notifications checklist */}
+        {activeTab === 'phonesetup' && (
+          <Screen9_PhoneSetup
+            onBack={() => setActiveTab('alarm')}
+            onDone={() => {
+              const nextSettings = { ...settings, phoneSetupSeen: true };
+              setSettings(nextSettings);
+              saveSettings(nextSettings);
+              checkPhoneSetup().then(setPhoneSetupStatus).catch(() => {});
+              setActiveTab('alarm');
+            }}
           />
         )}
 

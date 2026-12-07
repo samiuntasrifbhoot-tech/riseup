@@ -16,17 +16,16 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AlarmLogEvent } from '../types';
+import { WakeReportCard } from '../components/WakeReportCard';
 
 interface Props {
   stats: AlarmLogEvent[];
   onClearStats?: () => void;
-  onSimulateAlarmLog?: () => void;
 }
 
 export const Screen7_Stats: React.FC<Props> = ({
   stats,
   onClearStats,
-  onSimulateAlarmLog,
 }) => {
   const [timeRange, setTimeRange] = useState<'week' | 'month' | 'all'>('week');
 
@@ -58,6 +57,36 @@ export const Screen7_Stats: React.FC<Props> = ({
     return { day: dayName, count: Math.max(count * 3 + 4, 3) }; // scaled for visual presence
   });
 
+  // Real streak + average wake time, computed from logged events.
+  // (Previously these were hardcoded "7 Days" / "05:14 AM" even with no data.)
+  const successfulDates = new Set(
+    stats.filter((s) => s.status === 'successful').map((s) => s.date)
+  );
+  let streakDays = 0;
+  {
+    const d = new Date();
+    // A streak counts back from today (or yesterday if today has no event yet).
+    if (!successfulDates.has(d.toISOString().split('T')[0])) d.setDate(d.getDate() - 1);
+    while (successfulDates.has(d.toISOString().split('T')[0])) {
+      streakDays++;
+      d.setDate(d.getDate() - 1);
+    }
+  }
+  const avgWakeLabel = (() => {
+    const ok = stats.filter((s) => s.status === 'successful' && /^\d{2}:\d{2}$/.test(s.actualWakeTime));
+    if (ok.length === 0) return '—';
+    const totalMin = ok.reduce((sum, s) => {
+      const [h, m] = s.actualWakeTime.split(':').map(Number);
+      return sum + h * 60 + m;
+    }, 0);
+    const avg = Math.round(totalMin / ok.length);
+    const h24 = Math.floor(avg / 60) % 24;
+    const mm = avg % 60;
+    const period = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return `${String(h12).padStart(2, '0')}:${String(mm).padStart(2, '0')} ${period}`;
+  })();
+
   const maxBarValue = Math.max(...dayBars.map((b) => b.count), 15);
 
   // SVG circle calculation
@@ -74,6 +103,9 @@ export const Screen7_Stats: React.FC<Props> = ({
       </div>
 
       <div className="px-5 space-y-4">
+        {/* Morning Wake Report — real data only */}
+        <WakeReportCard stats={stats} />
+
         {/* Time Range Pills (Week / Month / All time) */}
         <div className="flex p-1 rounded-2xl bg-slate-900 border border-slate-800">
           {(['week', 'month', 'all'] as const).map((range) => (
@@ -192,7 +224,9 @@ export const Screen7_Stats: React.FC<Props> = ({
               <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide block">
                 Current Streak
               </span>
-              <span className="text-sm font-black text-white">7 Days Active</span>
+              <span className="text-sm font-black text-white">
+                {streakDays > 0 ? `${streakDays} Day${streakDays > 1 ? 's' : ''} Active` : 'No streak yet'}
+              </span>
             </div>
           </div>
 
@@ -204,7 +238,7 @@ export const Screen7_Stats: React.FC<Props> = ({
               <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide block">
                 Avg. Wake Time
               </span>
-              <span className="text-sm font-black text-white">05:14 AM</span>
+              <span className="text-sm font-black text-white">{avgWakeLabel}</span>
             </div>
           </div>
         </div>
@@ -213,18 +247,15 @@ export const Screen7_Stats: React.FC<Props> = ({
         <div className="p-4 rounded-3xl bg-[#111a33] border border-slate-800 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-300">Recent Wake-Up History</span>
-            {onSimulateAlarmLog && (
-              <button
-                onClick={onSimulateAlarmLog}
-                className="text-[11px] font-semibold text-cyan-400 hover:text-cyan-300"
-              >
-                + Log Wake Event
-              </button>
-            )}
           </div>
 
           <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-            {stats.slice(0, 6).map((item) => (
+            {stats.length === 0 ? (
+              <p className="text-[11px] text-slate-400 text-center py-3">
+                No wake-ups logged yet — your real wake-ups will appear here.
+              </p>
+            ) : (
+              stats.slice(0, 6).map((item) => (
               <div
                 key={item.id}
                 className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between text-xs"
@@ -247,7 +278,8 @@ export const Screen7_Stats: React.FC<Props> = ({
                   </span>
                 </div>
               </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </div>

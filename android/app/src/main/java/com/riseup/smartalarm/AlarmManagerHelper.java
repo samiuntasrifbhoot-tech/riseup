@@ -30,6 +30,8 @@ public class AlarmManagerHelper {
     public static final String EXTRA_ALARM_VOLUME = "extra_alarm_volume";
     public static final String EXTRA_ALARM_VIBRATE = "extra_alarm_vibrate";
     public static final String EXTRA_ALARM_MISSION = "extra_alarm_mission";
+    public static final String EXTRA_ALARM_FADE_IN = "extra_alarm_fade_in";
+    public static final String EXTRA_ALARM_ONE_TIME = "extra_alarm_one_time";
 
     public static void saveAlarms(Context context, String alarmsJson) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -42,11 +44,56 @@ public class AlarmManagerHelper {
     }
 
     /**
-     * Schedule an exact alarm using AlarmManager.setAlarmClock()
+     * Mark one alarm disabled in native storage (used when a one-time alarm
+     * has fired, so a later rescheduleAllAlarms() — e.g. after reboot —
+     * never rings it again tomorrow).
+     */
+    public static void disableAlarmInStorage(Context context, String alarmId) {
+        try {
+            String json = getStoredAlarms(context);
+            JSONArray array = new JSONArray(json);
+            boolean changed = false;
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject obj = array.getJSONObject(i);
+                if (alarmId.equals(obj.optString("id"))) {
+                    obj.put("enabled", false);
+                    changed = true;
+                    break;
+                }
+            }
+            if (changed) {
+                saveAlarms(context, array.toString());
+                Log.i(TAG, "Disabled one-time alarm in storage: " + alarmId);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to disable alarm in storage: " + alarmId, e);
+        }
+    }
+
+    /**
+     * Schedule an exact alarm using AlarmManager.setAlarmClock().
+     * If the user has not granted SCHEDULE_EXACT_ALARM (Android 12+), fall
+     * back to an inexact setAndAllowWhileIdle() alarm so the alarm still
+     * rings (a few minutes late at worst) instead of never ringing at all.
      */
     public static boolean scheduleExactAlarm(Context context, String alarmId, long triggerAtMillis,
                                              String label, String soundId, int volume,
+                                             boolean vibrate, String missionType, boolean fadeIn) {
+        return scheduleExactAlarm(context, alarmId, triggerAtMillis, label, soundId, volume,
+                vibrate, missionType, fadeIn, null);
+    }
+
+    public static boolean scheduleExactAlarm(Context context, String alarmId, long triggerAtMillis,
+                                             String label, String soundId, int volume,
                                              boolean vibrate, String missionType) {
+        return scheduleExactAlarm(context, alarmId, triggerAtMillis, label, soundId, volume,
+                vibrate, missionType, true, null);
+    }
+
+    public static boolean scheduleExactAlarm(Context context, String alarmId, long triggerAtMillis,
+                                             String label, String soundId, int volume,
+                                             boolean vibrate, String missionType, boolean fadeIn,
+                                             int[] repeatDays) {
         AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarmManager == null) {
             Log.e(TAG, "AlarmManager service is null");
@@ -54,9 +101,11 @@ public class AlarmManagerHelper {
         }
 
         // Check if Android 12+ requires permission check
+        boolean canScheduleExact = true;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (!alarmManager.canScheduleExactAlarms()) {
-                Log.w(TAG, "canScheduleExactAlarms() is FALSE on Android 12+");
+            canScheduleExact = alarmManager.canScheduleExactAlarms();
+            if (!canScheduleExact) {
+                Log.w(TAG, "canScheduleExactAlarms() is FALSE on Android 12+ — using inexact fallback");
             }
         }
 
@@ -68,6 +117,8 @@ public class AlarmManagerHelper {
         intent.putExtra(EXTRA_ALARM_VOLUME, volume);
         intent.putExtra(EXTRA_ALARM_VIBRATE, vibrate);
         intent.putExtra(EXTRA_ALARM_MISSION, missionType);
+        intent.putExtra(EXTRA_ALARM_FADE_IN, fadeIn);
+        intent.putExtra(EXTRA_ALARM_ONE_TIME, repeatDays == null || repeatDays.length == 0);
 
         int requestCode = Math.abs(alarmId.hashCode());
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
@@ -83,6 +134,25 @@ public class AlarmManagerHelper {
         showIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent showPendingIntent = PendingIntent.getActivity(context, requestCode + 10000, showIntent, flags);
 
+        // Without the exact-alarm permission, setAlarmClock() throws, so go
+        // straight to the inexact fallback: the alarm still rings, just not
+        // to the exact second. (setExactAndAllowWhileIdle also needs the
+        // permission on API 31+, so use setAndAllowWhileIdle as last resort.)
+        if (!canScheduleExact) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
+                } else {
+                    alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
+                }
+                Log.i(TAG, "Scheduled INEXACT fallback alarm for ID: " + alarmId + " at " + triggerAtMillis);
+                return true;
+            } catch (Exception e) {
+                Log.e(TAG, "Inexact fallback scheduling failed: " + e.getMessage(), e);
+                return false;
+            }
+        }
+
         try {
             AlarmManager.AlarmClockInfo alarmClockInfo = new AlarmManager.AlarmClockInfo(triggerAtMillis, showPendingIntent);
             alarmManager.setAlarmClock(alarmClockInfo, pendingIntent);
@@ -90,13 +160,20 @@ public class AlarmManagerHelper {
             return true;
         } catch (SecurityException se) {
             Log.e(TAG, "SecurityException scheduling exact alarm: " + se.getMessage());
-            // Fallback for devices restricting setAlarmClock
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
-            } else {
-                alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
+            // Fallback for devices restricting setAlarmClock (also guarded:
+            // a second SecurityException must not crash the plugin call).
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
+                } else {
+                    alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent);
+                }
+                Log.i(TAG, "Scheduled INEXACT fallback alarm for ID: " + alarmId + " after SecurityException");
+                return true;
+            } catch (Exception e2) {
+                Log.e(TAG, "Inexact fallback scheduling failed: " + e2.getMessage(), e2);
+                return false;
             }
-            return true;
         } catch (Exception e) {
             Log.e(TAG, "Error scheduling alarm: " + e.getMessage(), e);
             return false;
@@ -162,7 +239,8 @@ public class AlarmManagerHelper {
 
                 long nextTrigger = calculateNextTrigger(timeStr, repeatDays);
                 if (nextTrigger > now) {
-                    scheduleExactAlarm(context, id, nextTrigger, label, soundId, volume, vibrate, missionType);
+                    boolean fadeIn = obj.optBoolean("fadeIn", true);
+                    scheduleExactAlarm(context, id, nextTrigger, label, soundId, volume, vibrate, missionType, fadeIn, repeatDays);
                 }
             }
         } catch (Exception e) {

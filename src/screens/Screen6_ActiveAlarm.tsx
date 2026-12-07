@@ -18,6 +18,7 @@ import { Alarm } from '../types';
 import { MissionSolverModal } from '../components/MissionSolverModal';
 import { soundEngine } from '../utils/audio';
 import { wakeLockManager } from '../utils/alarmScheduler';
+import { isNativeAndroid, setNativeAlarmMuted } from '../utils/nativeAlarmBridge';
 
 interface Props {
   alarm: Alarm;
@@ -44,15 +45,19 @@ export const Screen6_ActiveAlarm: React.FC<Props> = ({
   const [isMuted, setIsMuted] = useState(false);
   const [ringTimeSeconds, setRingTimeSeconds] = useState(0);
 
-  // Keep screen awake during alarm and play audio
+  // Keep screen awake during alarm and play audio.
+  // On native Android the foreground service already plays the chosen tone —
+  // playing the Web Audio tone here too would ring BOTH tones at once.
+  // So Web Audio only plays on web/PWA.
   useEffect(() => {
     wakeLockManager.acquire();
 
-    // Start tone playback loop
-    soundEngine.playTone(alarm.soundId, alarm.volume / 100, true);
+    if (!isNativeAndroid()) {
+      soundEngine.playTone(alarm.soundId, alarm.volume / 100, true, alarm.fadeIn !== false);
 
-    if (alarm.vibration) {
-      soundEngine.vibrate([400, 200, 400, 200, 800]);
+      if (alarm.vibration) {
+        soundEngine.vibrate([400, 200, 400, 200, 800]);
+      }
     }
 
     if (alarm.speakTime) {
@@ -98,17 +103,22 @@ export const Screen6_ActiveAlarm: React.FC<Props> = ({
   };
 
   const toggleMute = () => {
-    if (isMuted) {
-      soundEngine.playTone(alarm.soundId, alarm.volume / 100, true);
-      setIsMuted(false);
-    } else {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    if (isNativeAndroid()) {
+      // Mute the native service audio (the Web Audio tone is not playing
+      // on native — muting it alone did nothing before, the default tone
+      // kept ringing). Unmute restores the service volume.
+      setNativeAlarmMuted(nextMuted);
+    } else if (nextMuted) {
       soundEngine.stopAlarm();
-      setIsMuted(true);
+    } else {
+      soundEngine.playTone(alarm.soundId, alarm.volume / 100, true, alarm.fadeIn !== false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-between bg-[#070b18] text-slate-100 p-6 select-none animate-in fade-in duration-300">
+    <div className="ring-screen dark-card fixed inset-0 z-50 flex flex-col justify-between bg-[#070b18] text-slate-100 p-6 select-none animate-in fade-in duration-300">
       {/* Background ambient aura */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" />
       <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 rounded-full bg-rose-500/10 blur-3xl pointer-events-none" />
@@ -249,23 +259,31 @@ export const Screen6_ActiveAlarm: React.FC<Props> = ({
 
       {/* Bottom Controls */}
       <div className="relative z-10 space-y-3 pt-4">
-        {/* Prominent Stop Alarm Button (Coral Pink gradient from screenshot) */}
+        {/* Mission warning — big and clear so a half-asleep tap doesn't stop the alarm by accident */}
+        {((alarm.missions && alarm.missions.length > 0) || (alarm.mission && alarm.mission.type !== 'none')) && (
+          <div className="py-2.5 px-4 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-center text-sm text-amber-200 font-bold flex items-center justify-center gap-2">
+            <span>🔒</span>
+            <span>মিশন শেষ করলেই অ্যালার্ম বন্ধ হবে — Stop চাপলে মিশন আসবে!</span>
+          </div>
+        )}
+
+        {/* Prominent Stop Alarm Button — extra large so a sleepy hand can hit it, hard to mis-tap Snooze */}
         <button
           onClick={handleStopClicked}
-          className="w-full py-4 rounded-2xl bg-gradient-to-r from-rose-500 via-rose-600 to-pink-600 hover:brightness-110 active:scale-[0.98] text-white font-black text-base shadow-xl shadow-rose-600/30 transition flex items-center justify-center gap-2"
+          className="w-full min-h-[68px] py-5 rounded-3xl bg-gradient-to-r from-rose-500 via-rose-600 to-pink-600 hover:brightness-110 active:scale-[0.97] text-white font-black text-xl shadow-2xl shadow-rose-600/40 transition flex items-center justify-center gap-2.5"
         >
-          <Flame className="w-5 h-5 fill-white" />
+          <Flame className="w-6 h-6 fill-white" />
           Stop alarm
         </button>
 
-        {/* Snooze Button (Only if allowSnooze is enabled) */}
+        {/* Snooze Button (Only if allowSnooze is enabled) — clearly separated below Stop */}
         {alarm.allowSnooze !== false && onSnooze ? (
           <button
             onClick={() => {
               soundEngine.stopAlarm();
               onSnooze();
             }}
-            className="w-full py-3 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 font-semibold text-xs border border-slate-700/60 active:scale-[0.98] transition flex items-center justify-center gap-2"
+            className="w-full py-3.5 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 font-semibold text-sm border border-slate-700/60 active:scale-[0.98] transition flex items-center justify-center gap-2"
           >
             <Moon className="w-4 h-4 text-indigo-400" />
             Snooze {alarm.snoozeDuration || 5} min

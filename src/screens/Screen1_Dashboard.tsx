@@ -16,37 +16,77 @@ import {
   Music,
   Plus,
   Settings as SettingsIcon,
+  ShieldAlert,
   Sliders,
   Sparkles,
   Volume2,
 } from 'lucide-react';
-import { Alarm, NavigationTab } from '../types';
+import { Alarm, AlarmLogEvent, NavigationTab } from '../types';
 import { formatTime, getNextScheduledAlarm, getRepeatDaysLabel } from '../utils/alarmScheduler';
+import { WakeReportCard } from '../components/WakeReportCard';
 
 interface Props {
   alarms: Alarm[];
+  stats?: AlarmLogEvent[];
+  phoneSetupReady?: boolean | null;
   onToggleAlarm: (id: string) => void;
   onOpenAlarmEditor: (alarm?: Alarm) => void;
   onNavigateTab: (tab: NavigationTab) => void;
   onTriggerAlarmNow: (alarm: Alarm) => void;
   onOpenInfoModal: () => void;
+  onOpenPhoneSetup?: () => void;
   onToggleNightstand?: () => void;
 }
 
+const BN_DAYS = ['রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'];
+
 export const Screen1_Dashboard: React.FC<Props> = ({
   alarms,
+  stats,
+  phoneSetupReady,
   onToggleAlarm,
   onOpenAlarmEditor,
   onNavigateTab,
   onTriggerAlarmNow,
   onOpenInfoModal,
+  onOpenPhoneSetup,
   onToggleNightstand,
 }) => {
   const [testCountdown, setTestCountdown] = useState<number | null>(null);
   const [countdownAlarm, setCountdownAlarm] = useState<Alarm | null>(null);
+  // Live ticking clock so the hero countdown counts down every second.
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const nextInfo = getNextScheduledAlarm(alarms);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const nextInfo = getNextScheduledAlarm(alarms, new Date(nowMs));
   const nextAlarm = nextInfo.alarm;
+
+  // Live remaining time until the next alarm, recomputed every second.
+  const liveCountdown = (() => {
+    if (!nextAlarm || !nextInfo.targetDate) return null;
+    const diffMs = Math.max(0, nextInfo.targetDate.getTime() - nowMs);
+    const totalSec = Math.floor(diffMs / 1000);
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const target = nextInfo.targetDate;
+    const today = new Date(nowMs);
+    const tomorrow = new Date(nowMs);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const isToday = target.toDateString() === today.toDateString();
+    const isTomorrow = target.toDateString() === tomorrow.toDateString();
+    const dayLabel = isToday ? 'আজ' : isTomorrow ? 'আগামীকাল' : BN_DAYS[target.getDay()];
+    const bn =
+      h > 0
+        ? `আর ${h} ঘণ্টা ${m} মিনিট ${pad(s)} সেকেন্ড পর বাজবে`
+        : `আর ${m} মিনিট ${pad(s)} সেকেন্ড পর বাজবে`;
+    return { h, m, s, bn, dayLabel, clock: `${pad(h)}:${pad(m)}:${pad(s)}` };
+  })();
 
   React.useEffect(() => {
     if (testCountdown === null || !countdownAlarm) return;
@@ -91,9 +131,9 @@ export const Screen1_Dashboard: React.FC<Props> = ({
           </div>
           <div>
             <div className="flex items-center gap-1.5">
-              <h1 className="text-xl font-black tracking-tight text-white font-sans">Alarmy</h1>
+              <h1 className="text-xl font-black tracking-tight text-white font-sans">RiseUp</h1>
               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                RiseUp
+                Smart Alarm
               </span>
             </div>
             <p className="text-[11px] text-slate-400 font-medium">Wake up. Be better.</p>
@@ -122,7 +162,7 @@ export const Screen1_Dashboard: React.FC<Props> = ({
         {/* Next Scheduled Alarm Banner (Hero Card with Mountain silhouette) */}
         {nextAlarm ? (
           <div
-            className={`relative overflow-hidden rounded-3xl p-5 border border-cyan-500/30 bg-gradient-to-br ${getWallpaperBackground(
+            className={`dark-card relative overflow-hidden rounded-3xl p-5 border border-cyan-500/30 bg-gradient-to-br ${getWallpaperBackground(
               nextAlarm.wallpaper
             )} shadow-xl shadow-cyan-950/40`}
           >
@@ -143,11 +183,16 @@ export const Screen1_Dashboard: React.FC<Props> = ({
               <div className="flex items-center justify-between">
                 <div>
                   <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
-                    Next Alarm
+                    পরের অ্যালার্ম • {liveCountdown?.dayLabel}
                   </span>
-                  <div className="text-[11px] text-cyan-200/80 font-medium mt-0.5">
-                    {nextInfo.countdownText}
+                  <div className="text-[12px] text-cyan-200 font-semibold mt-0.5">
+                    {liveCountdown ? liveCountdown.bn : nextInfo.countdownText}
                   </div>
+                  {liveCountdown && (
+                    <div className="text-[11px] text-cyan-300/70 font-mono mt-0.5">
+                      ⏱ {liveCountdown.clock}
+                    </div>
+                  )}
                 </div>
 
                 {/* Enable toggle */}
@@ -172,10 +217,10 @@ export const Screen1_Dashboard: React.FC<Props> = ({
                 className="mt-3 cursor-pointer group inline-block"
               >
                 <div className="flex items-baseline gap-2">
-                  <span className="text-4xl font-extrabold tracking-tight text-white group-hover:text-cyan-300 transition">
+                  <span className="text-6xl font-black tracking-tight text-white group-hover:text-cyan-300 transition">
                     {formatTime(nextAlarm.time).time}
                   </span>
-                  <span className="text-lg font-bold text-cyan-400">
+                  <span className="text-xl font-bold text-cyan-400">
                     {formatTime(nextAlarm.time).period}
                   </span>
                 </div>
@@ -226,6 +271,28 @@ export const Screen1_Dashboard: React.FC<Props> = ({
             </p>
           </div>
         )}
+
+        {/* Phone Setup Banner — shown until battery / exact-alarm / notifications are ready */}
+        {phoneSetupReady === false && onOpenPhoneSetup && (
+          <button
+            onClick={onOpenPhoneSetup}
+            className="w-full p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center gap-3 text-left active:scale-[0.99] transition"
+          >
+            <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0" />
+            <span className="flex-1">
+              <span className="text-xs font-bold text-amber-200 block">
+                অ্যালার্ম যাতে মিস না হয় — ফোন সেটআপ করুন
+              </span>
+              <span className="text-[11px] text-amber-100/80 block mt-0.5">
+                এই ফোনে ব্যাটারি সেভার অ্যালার্ম অ্যাপ বন্ধ করে দেয় — ১ মিনিটে ঠিক করুন
+              </span>
+            </span>
+            <span className="text-amber-300 font-bold text-sm">&gt;</span>
+          </button>
+        )}
+
+        {/* Morning Wake Report (real data only) */}
+        {stats && stats.length > 0 && <WakeReportCard stats={stats} compact />}
 
         {/* Quick Access Grid (Exact match with reference image) */}
         <div>
@@ -338,12 +405,17 @@ export const Screen1_Dashboard: React.FC<Props> = ({
             return (
               <div
                 key={alarm.id}
-                className={`p-4 rounded-2xl border transition-all duration-200 ${
+                className={`relative overflow-hidden p-4 pl-5 rounded-2xl border transition-all duration-200 ${
                   alarm.enabled
                     ? 'bg-[#121c38] border-cyan-500/25 shadow-sm'
                     : 'bg-[#0f172d]/70 border-slate-800/80 opacity-75'
                 }`}
               >
+                {/* Coloured accent bar — the alarm's own colour, at a glance */}
+                <div
+                  className="absolute left-0 top-0 bottom-0 w-1.5"
+                  style={{ backgroundColor: alarm.enabled ? alarm.color || '#00f2fe' : '#475569' }}
+                />
                 <div className="flex items-center justify-between">
                   {/* Click time or info to edit */}
                   <div
@@ -378,15 +450,27 @@ export const Screen1_Dashboard: React.FC<Props> = ({
                             : 'bg-cyan-500/15 border border-cyan-500/30 text-cyan-300'
                         }`}>
                           {alarm.mission.type === 'squat'
-                            ? '❤️ উঠ-বস'
+                            ? `❤️ উঠ-বস ×${alarm.mission.squatTarget || 10}`
                             : alarm.mission.type === 'steps'
-                            ? '👟 হাঁটা'
+                            ? `👟 হাঁটা ×${alarm.mission.stepsTarget || 20}`
                             : alarm.mission.type === 'object'
                             ? '🔍 AI স্ক্যান'
                             : alarm.mission.type === 'photo'
                             ? '📷 স্থান যাচাই'
                             : alarm.mission.type === 'memory'
-                            ? 'Color Tiles'
+                            ? `🎨 রঙ মেলানো ${alarm.mission.memoryGridSize || 4}×${alarm.mission.memoryGridSize || 4}`
+                            : alarm.mission.type === 'math'
+                            ? `🧮 গণিত ×${alarm.mission.mathProblemsCount || 3}`
+                            : alarm.mission.type === 'shake'
+                            ? `📳 ঝাঁকি ×${alarm.mission.shakeCount || 25}`
+                            : alarm.mission.type === 'typing'
+                            ? '⌨️ টাইপিং'
+                            : alarm.mission.type === 'voice'
+                            ? '🎙️ ভয়েস প্রশ্ন'
+                            : alarm.mission.type === 'pulse'
+                            ? '💓 হার্ট রেট'
+                            : alarm.mission.type === 'qr'
+                            ? '🔳 QR স্ক্যান'
                             : alarm.mission.type}
                         </span>
                       ) : null}

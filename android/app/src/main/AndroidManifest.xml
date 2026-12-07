@@ -57,21 +57,25 @@
             </intent-filter>
         </activity>
 
-        <!-- Hardware RTC Alarm Receiver -->
+        <!-- Hardware RTC Alarm Receiver (explicit intents from our own
+             PendingIntents only — not exported, so no other app can trigger
+             our alarms) -->
         <receiver
             android:name=".AlarmReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="com.riseup.smartalarm.ACTION_ALARM_TRIGGER" />
             </intent-filter>
         </receiver>
 
-        <!-- Phone Reboot Receiver -->
+        <!-- Phone Reboot Receiver (directBootAware so LOCKED_BOOT_COMPLETED
+             is received while the device is still locked) -->
         <receiver
             android:name=".BootReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="true"
+            android:directBootAware="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />

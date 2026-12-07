@@ -57,6 +57,12 @@ public class MainActivity extends BridgeActivity {
         if (alarmId == null) {
             alarmId = intent.getStringExtra(AlarmManagerHelper.EXTRA_ALARM_ID);
         }
+        // A snoozed alarm fires under "<originalId>__snooze" — strip the
+        // suffix so the JS side finds the original alarm and shows its
+        // ringing screen.
+        if (alarmId != null && alarmId.endsWith("__snooze")) {
+            alarmId = alarmId.substring(0, alarmId.length() - "__snooze".length());
+        }
 
         if (alarmId != null && !alarmId.isEmpty()) {
             final String activeId = alarmId;

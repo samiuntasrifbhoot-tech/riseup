@@ -125,6 +125,8 @@ export interface AppSettings {
   fadeDurationSeconds: number;
   notificationsEnabled: boolean;
   batteryNoticeSeen: boolean;
+  /** Phone Setup checklist (battery / exact alarm / notifications) was shown. */
+  phoneSetupSeen: boolean;
   // Monetization & Play Store Ads
   enableAds: boolean;
   adSenseClientId?: string;
@@ -132,4 +134,4 @@ export interface AppSettings {
   adFreePremium?: boolean;
 }
 
-export type NavigationTab = 'alarm' | 'missions' | 'sound' | 'custom' | 'sleep' | 'stats' | 'settings';
+export type NavigationTab = 'alarm' | 'missions' | 'sound' | 'custom' | 'sleep' | 'stats' | 'settings' | 'phonesetup';

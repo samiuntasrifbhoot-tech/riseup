@@ -25,6 +25,79 @@
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Light theme (idea 6): the app was designed dark-first — most screens */
+/* use hardcoded dark Tailwind surfaces, so the `.light` variables alone */
+/* did nothing. These overrides map the dark surfaces to light ones.    */
+/* Dark accent cards (hero, featured sound, wake report, Pro banner,    */
+/* ring screen) keep their dark gradient on purpose — they are marked    */
+/* `.dark-card` and their light text is restored below.                  */
+/* ------------------------------------------------------------------ */
+.light {
+  --bg-main: #f1f5f9;
+  color-scheme: light;
+}
+
+/* Page + app shell */
+.light .bg-\[\#070b18\] { background-color: #e8eef7; }
+.light .bg-\[\#0a0f1d\] { background-color: #f8fafc; }
+.light .bg-\[\#0f172d\]\/70 { background-color: rgba(241, 245, 249, 0.85); }
+.light .bg-\[\#0f172a\] { background-color: #ffffff; }
+.light .bg-\[\#0c1429\]\/95 { background-color: rgba(255, 255, 255, 0.95); }
+.light .bg-\[\#0c1429\],
+.light .bg-\[\#0c1428\],
+.light .bg-\[\#0c1427\] { background-color: #ffffff; }
+
+/* Cards + rows */
+.light .bg-\[\#111a33\],
+.light .bg-\[\#121c38\],
+.light .bg-\[\#131e38\],
+.light .bg-\[\#13203f\],
+.light .bg-\[\#142347\],
+.light .bg-\[\#142040\],
+.light .bg-\[\#090f20\],
+.light .bg-\[\#0e162e\],
+.light .bg-\[\#0c152e\] { background-color: #ffffff; }
+.light .bg-\[\#111a33\]\/90 { background-color: rgba(255, 255, 255, 0.92); }
+.light .bg-\[\#152345\],
+.light .bg-\[\#17274f\] { background-color: #f1f5f9; }
+.light .bg-slate-900 { background-color: #f1f5f9; }
+.light .bg-slate-800\/80 { background-color: rgba(226, 232, 240, 0.85); }
+.light .bg-slate-800 { background-color: #e2e8f0; }
+.light .hover\:bg-slate-800\/60:hover { background-color: rgba(226, 232, 240, 0.6); }
+.light .hover\:bg-\[\#152345\]:hover { background-color: #f1f5f9; }
+.light .hover\:bg-\[\#17274f\]:hover { background-color: #f1f5f9; }
+
+/* Text on light surfaces */
+.light .text-white { color: #0f172a; }
+.light .text-slate-100 { color: #0f172a; }
+.light .text-slate-200 { color: #1e293b; }
+.light .text-slate-300 { color: #334155; }
+.light .text-slate-500 { color: #64748b; }
+
+/* Borders on light surfaces */
+.light .border-slate-800 { border-color: #e2e8f0; }
+.light .border-slate-700 { border-color: #cbd5e1; }
+.light .border-slate-900 { border-color: #e2e8f0; }
+
+/* White text on coloured buttons must stay white */
+.light .bg-rose-600.text-white,
+.light .bg-rose-500.text-white { color: #ffffff; }
+
+/* Dark accent cards keep dark background + light text in light mode */
+.light .dark-card.bg-\[\#070b18\] { background-color: #070b18; }
+.light .dark-card .text-white { color: #ffffff; }
+.light .dark-card .text-slate-100 { color: #f1f5f9; }
+.light .dark-card .text-slate-200 { color: #e2e8f0; }
+.light .dark-card .text-slate-300 { color: #cbd5e1; }
+.light .dark-card .text-slate-400 { color: #94a3b8; }
+.light .dark-card .bg-\[\#111a33\] { background-color: #111a33; }
+.light .dark-card .bg-\[\#111a33\]\/90 { background-color: rgba(17, 26, 51, 0.9); }
+.light .dark-card .bg-slate-800\/80 { background-color: rgba(30, 41, 59, 0.8); }
+.light .dark-card .bg-slate-800 { background-color: #1e293b; }
+.light .dark-card .border-slate-800 { border-color: #1e293b; }
+.light .dark-card .border-slate-700 { border-color: #334155; }
+
 /* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 4px;

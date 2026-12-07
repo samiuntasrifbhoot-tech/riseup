@@ -1173,7 +1173,7 @@ export const MissionSolverModal: React.FC<Props> = ({
                 <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between">
                   <div>
                     <span className="text-[10px] text-amber-300 font-black uppercase tracking-wider block">
-                      এআই অবজেক্ট ডিটেকশন (Alarmy AI Scanner)
+                      এআই অবজেক্ট ডিটেকশন (RiseUp AI Scanner)
                     </span>
                     <h4 className="text-xs font-bold text-white mt-0.5 flex items-center gap-1.5">
                       <span>{currentObj.icon}</span>

@@ -180,6 +180,28 @@ export const Screen3_Sound: React.FC<Props> = ({
     }
   };
 
+  const handlePreviewTone = (id: string) => {
+    if (isPlaying && currentSound === id) {
+      soundEngine.stopAlarm();
+      setIsPlaying(false);
+    } else {
+      setCurrentSound(id);
+      soundEngine.stopAlarm();
+      soundEngine.playTone(id, currentVolume / 100, true);
+      if (currentVibration) {
+        soundEngine.vibrate([200, 100, 200]);
+      }
+      setIsPlaying(true);
+    }
+  };
+
+  // Deterministic mini-waveform per tone (decorative — shows the tone's shape)
+  const toneWave = (id: string): number[] => {
+    const base = [16, 30, 12, 36, 22, 40, 18, 28, 34, 14, 26, 20, 32, 10, 24, 18];
+    const shift = id.split('').reduce((s, c) => s + c.charCodeAt(0), 0) % base.length;
+    return [...base.slice(shift), ...base.slice(0, shift)];
+  };
+
   const handleSelectSound = (id: string) => {
     setCurrentSound(id);
     if (isPlaying) {
@@ -286,7 +308,7 @@ export const Screen3_Sound: React.FC<Props> = ({
         </div>
 
         {/* Featured Sound Card with Real Waveform Visualizer */}
-        <div className="relative overflow-hidden rounded-3xl p-5 border border-cyan-500/30 bg-gradient-to-br from-[#0c1f44] via-[#0f2858] to-[#0a1530] shadow-xl shadow-cyan-950/30">
+        <div className="dark-card relative overflow-hidden rounded-3xl p-5 border border-cyan-500/30 bg-gradient-to-br from-[#0c1f44] via-[#0f2858] to-[#0a1530] shadow-xl shadow-cyan-950/30">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <button
@@ -370,6 +392,79 @@ export const Screen3_Sound: React.FC<Props> = ({
                 >
                   {preset.icon}
                 </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* All Tones — listen before you pick (শুনে বাছুন) */}
+        <div className="p-4 rounded-2xl bg-[#111a33] border border-slate-800 space-y-2">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-bold text-white">সব টোন — শুনে বাছুন 👂</h4>
+            <span className="text-[10px] text-slate-400">ট্যাপ করে শুনুন, তারপর বাছুন</span>
+          </div>
+          <div className="space-y-1.5">
+            {AVAILABLE_SOUNDS.map((snd) => {
+              const isSelected = currentSound === snd.id;
+              const isPreviewing = isSelected && isPlaying;
+              return (
+                <div
+                  key={snd.id}
+                  onClick={() => handleSelectSound(snd.id)}
+                  className={`p-2.5 rounded-xl border flex items-center gap-2.5 cursor-pointer transition ${
+                    isSelected
+                      ? 'bg-cyan-500/15 border-cyan-400'
+                      : 'bg-slate-900/60 border-slate-800 hover:bg-slate-800'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handlePreviewTone(snd.id);
+                    }}
+                    title={isPreviewing ? 'থামান' : 'শুনুন'}
+                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition ${
+                      isSelected ? 'bg-cyan-400 text-slate-950' : 'bg-slate-800 text-slate-300'
+                    }`}
+                  >
+                    {isPreviewing ? (
+                      <Pause className="w-4 h-4 fill-current" />
+                    ) : (
+                      <Play className="w-4 h-4 fill-current ml-0.5" />
+                    )}
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-white truncate">{snd.name}</span>
+                      {snd.badge && (
+                        <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 shrink-0">
+                          {snd.badge}
+                        </span>
+                      )}
+                      {isSelected && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-400 text-slate-950 shrink-0">
+                          Selected
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-slate-400 truncate">{snd.description}</div>
+                  </div>
+                  {/* Mini waveform */}
+                  <div className="flex items-center gap-[3px] h-7 shrink-0" aria-hidden>
+                    {toneWave(snd.id).map((hgt, idx) => (
+                      <div
+                        key={idx}
+                        className={`w-[3px] rounded-full transition-all duration-150 ${
+                          isPreviewing ? 'bg-cyan-400' : isSelected ? 'bg-cyan-500/60' : 'bg-slate-700'
+                        }`}
+                        style={{
+                          height: `${isPreviewing ? Math.max(6, hgt * (0.6 + 0.4 * Math.sin(idx + playbackSeconds * 2))) : hgt * 0.7}px`,
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
               );
             })}
           </div>
